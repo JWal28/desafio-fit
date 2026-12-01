@@ -222,13 +222,23 @@ function cycleEnd(c){var d=toD(c.start);d.setUTCMonth(d.getUTCMonth()+c.months);
 function money(n){return 'R$ '+n.toLocaleString('pt-BR')}
 
 /* scoring */
-function valid(m,c){var k=TY().k;return !!(m&&m[k[0]]&&(!c.requireMeal||m[k[1]]))}
-/* penalidade do dia: 0 com as duas fotos, metade com só uma, cheia sem nenhuma */
-function dayPenalty(m,c){
-  var k=TY().k,a=!!(m&&m[k[0]]),b=!!(m&&m[k[1]]);
-  if(!c.requireMeal)return a?0:c.penalty;
-  if(a&&b)return 0;
-  if(a||b)return c.penalty/2;
+/* pausas: p1/p2 = lista "inicio~fim;inicio~" (fim vazio = ainda pausada) da foto 1 e da foto 2 */
+function paused(c,i,d){
+  var r=String(c['p'+i]||'');if(!r)return false;
+  return r.split(';').some(function(x){var q=x.split('~');return q[0]&&d>=q[0]&&(!q[1]||d<=q[1])});
+}
+function reqs(c,d){return [!paused(c,1,d),!paused(c,2,d)&&!!c.requireMeal]}
+function valid(m,c,d){
+  var k=TY().k,rq=reqs(c,d);
+  return !!((!rq[0]||(m&&m[k[0]]))&&(!rq[1]||(m&&m[k[1]])));
+}
+/* penalidade do dia: 0 com tudo que conta enviado, metade se faltar uma de duas, cheia se nao enviou nada */
+function dayPenalty(m,c,d){
+  var k=TY().k,rq=reqs(c,d),n=0,got=0;
+  if(rq[0]){n++;if(m&&m[k[0]])got++}
+  if(rq[1]){n++;if(m&&m[k[1]])got++}
+  if(n===0||got===n)return 0;
+  if(n===2&&got===1)return c.penalty/2;
   return c.penalty;
 }
 function eligible(owner,d){return Object.keys(S.players).filter(function(id){return id!==owner})}
@@ -248,13 +258,13 @@ function stats(uid){
   var from=p.joined&&p.joined>c.start?p.joined:c.start;
   var y=addDays(t,-1),lastPen=y<end?y:end,missed=[],lost=0,done=0,d,pen;
   for(d=from;d<=lastPen;d=addDays(d,1)){
-    pen=dayPenalty(eff(uid,d),c);
+    pen=dayPenalty(eff(uid,d),c,d);
     if(pen===0)done++;else{missed.push({d:d,p:pen});lost+=pen}
   }
-  var todayOk=t>=from&&t<=end&&valid(eff(uid,t),c);
+  var todayOk=t>=from&&t<=end&&valid(eff(uid,t),c,t);
   if(todayOk)done++;
   var s=0;d=todayOk?t:y;if(d>end)d=end;
-  while(d>=from&&valid(eff(uid,d),c)){s++;d=addDays(d,-1)}
+  while(d>=from&&valid(eff(uid,d),c,d)){s++;d=addDays(d,-1)}
   return {points:Math.max(0,c.startPoints-lost),missed:missed,done:done,streak:s,todayOk:todayOk,from:from};
 }
 function phase(c,t,end){return t<c.start?'before':(t>end?'after':'running')}
@@ -489,7 +499,7 @@ function viewPlacar(){
       h('div',{class:'cells'},days.map(function(d){
         var cls='cell';
         if(d>=from&&d<=t){
-          var pn=dayPenalty(eff(r.id,d),c);
+          var pn=dayPenalty(eff(r.id,d),c,d);
           if(pn===0)cls='cell ok';else if(d<t)cls=pn<c.penalty?'cell part':'cell miss';
         }
         if(d===t)cls+=' today';
@@ -521,16 +531,16 @@ function viewHoje(){
   if(S.err)return [h('section',{class:'card'},h('h2',null,'Sem acesso ao banco'),h('p',{class:'muted'},'Confira as regras do Firestore e a internet.'))];
   if(!S.loaded.players)return [h('p',{class:'muted'},'Carregando...')];
   if(!S.players[S.uid])return identity();
-  var meta=(S.metas[S.uid]||{})[t]||{},em=eff(S.uid,t)||{},ok=valid(em,c),running=ph==='running';
-  var missing=[];if(!em[k1])missing.push(T.miss[0]);if(c.requireMeal&&!em[k2])missing.push(T.miss[1]);
+  var meta=(S.metas[S.uid]||{})[t]||{},em=eff(S.uid,t)||{},ok=valid(em,c,t),running=ph==='running',rq=reqs(c,t);
+  var missing=[];if(rq[0]&&!em[k1])missing.push(T.miss[0]);if(rq[1]&&!em[k2])missing.push(T.miss[1]);
   out.push(h('div',{class:'eyebrow'},wd(t)+', '+fmt(t)));
   if(!running)out.push(h('div',{class:'banner warn'},ph==='before'?'O ciclo começa em '+fmt(c.start)+'.':'O ciclo terminou. Comecem um novo na aba Regras.'));
-  else out.push(ok?h('div',{class:'banner ok'},'Dia validado. Sem penalidade hoje.'):h('div',{class:'banner warn'},'Falta enviar: '+missing.join(' e ')+'. Se não enviar até o fim do dia, perde '+num(dayPenalty(em,c))+' pontos.'));
+  else out.push(!rq[0]&&!rq[1]?h('div',{class:'banner ok'},'Contagem pausada. Hoje não perde pontos.'):ok?h('div',{class:'banner ok'},'Dia validado. Sem penalidade hoje.'):h('div',{class:'banner warn'},'Falta enviar: '+missing.join(' e ')+'. Se não enviar até o fim do dia, perde '+num(dayPenalty(em,c,t))+' pontos.'));
   if((meta[k1]&&!em[k1])||(meta[k2]&&!em[k2]))out.push(h('div',{class:'banner miss'},'O grupo invalidou uma das suas fotos de hoje. Envie outra para valer.'));
   out.push(h('section',{class:'card'},
     h('div',{class:'grid2'},
-      slot(k1,T.names[0],T.hints[0],meta,running),
-      slot(k2,T.names[1],T.money?(c.requireMeal?'Obrigatória':'Opcional'):T.hints[1],meta,running)),
+      slot(k1,T.names[0],rq[0]?T.hints[0]:'Pausada: não conta pontos',meta,running),
+      slot(k2,T.names[1],paused(c,2,t)?'Pausada: não conta pontos':(T.money?(c.requireMeal?'Obrigatória':'Opcional'):T.hints[1]),meta,running)),
     T.money?h('div',{class:'fld'},'Onde foi o treino?',
       h('div',{class:'chips'},TYPES.map(function(ty){
         return h('button',{class:'chip',type:'button','aria-pressed':String(meta.type===ty),disabled:!running,onclick:function(){saveMeta({type:meta.type===ty?'':ty});render(true)}},ty);
@@ -554,7 +564,7 @@ function viewGaleria(){
   var ids=Object.keys(S.players).sort(function(a,b){return a===S.uid?-1:b===S.uid?1:(S.players[a].name||'').localeCompare(S.players[b].name||'')});
   if(!ids.length)out.push(h('p',{class:'muted'},'Ninguém entrou ainda.'));
   ids.forEach(function(id){
-    var p=S.players[id],m=(S.metas[id]||{})[d],em=eff(id,d),ok=valid(em,c),pn=dayPenalty(em,c),
+    var p=S.players[id],m=(S.metas[id]||{})[d],em=eff(id,d),ok=valid(em,c,d),pn=dayPenalty(em,c,d),
         chip=ok?h('span',{class:'chip ok'},'Validado'):(d<t?h('span',{class:'chip '+(pn<c.penalty?'warn':'miss')},(pn<c.penalty?T.partTxt:'Falta')+' (−'+num(pn)+')'):h('span',{class:'chip warn'},'Pendente'));
     out.push(h('section',{class:'card'},
       h('div',{class:'row between'},h('div',{class:'row'},avatar(p,32),h('b',{class:'name'},p.name||'Sem nome')),chip),
@@ -565,6 +575,14 @@ function viewGaleria(){
       m&&(m.type||m.note)?h('p',{class:'small'},[m.type?h('b',null,m.type):null,m.type&&m.note?' · ':null,m.note||null]):null));
   });
   return out;
+}
+function togglePause(i,isOff){
+  var c=cfg(),td=today(),key='p'+i,list=String(c[key]||'').split(';').filter(Boolean),yest=addDays(td,-1);
+  if(isOff){
+    list=list.map(function(x){var q=x.split('~');if(q[0]&&td>=q[0]&&(!q[1]||td<=q[1]))return q[0]>td||q[0]===td?null:q[0]+'~'+yest;return x}).filter(Boolean);
+  }else list.push(td+'~');
+  var o={};o[key]=list.slice(-8).join(';');
+  S.db.doc(P('config/main')).set(Object.assign({},S.cfg||{},o)).then(function(){toast(isOff?'Contagem retomada':'Contagem pausada')}).catch(function(){toast('Não foi possível salvar.')});
 }
 function viewRegras(){
   var c=cfg(),T=TY(),end=cycleEnd(c),out=[],mt=c.months+(c.months===1?' mês':' meses');
@@ -599,6 +617,16 @@ function viewRegras(){
         }},'Salvar perfil'),
         h('button',{class:'btn ghost',type:'button',onclick:function(){setUid(null)}},'Não sou eu'))));
   }
+  (function(){
+    var td=today(),rows=[1,2].map(function(i){
+      var off=paused(c,i,td),nm=T.names[i-1];
+      return h('div',{class:'row between',style:'margin-top:8px'},
+        h('div',null,h('b',null,nm),h('span',{class:'muted small',style:'display:block'},off?'Pausada: não conta pontos':'Contando pontos')),
+        h('button',{class:'btn '+(off?'':'ghost'),type:'button',onclick:function(){togglePause(i,off)}},off?'Retomar':'Pausar'));
+    });
+    out.push(h('section',{class:'card'},h('h3',null,'Contagem de pontos'),
+      h('p',{class:'muted small'},'Pause a contagem de uma das fotos (ou das duas). Enquanto estiver pausada, ela não dá falta nem tira pontos, e só vale daqui para a frente. Os dias que já passaram não mudam. Vale para todo mundo deste desafio.'),rows));
+  })();
   var f={start:h('input',{type:'date',id:'cf-start',value:c.start}),months:h('input',{type:'number',id:'cf-months',min:'1',max:'12',value:String(c.months)}),
     points:h('input',{type:'number',id:'cf-points',min:'10',max:'1000',value:String(c.startPoints)}),
     pen:h('input',{type:'number',id:'cf-pen',min:'1',max:'100',value:String(c.penalty)}),
@@ -619,7 +647,7 @@ function viewRegras(){
       if(!f.start.value)return;
       write({start:f.start.value,months:Number(f.months.value)||2,startPoints:Number(f.points.value)||100,penalty:Number(f.pen.value)||10,stake:f.stake?(Number(f.stake.value)||0):0,requireMeal:f.meal?f.meal.checked:true});
     }},'Salvar ajustes'),
-    S.confirmNew?h('button',{class:'btn danger',type:'button',onclick:function(){write(Object.assign({},c,{start:today()}))}},'Confirmar: zerar pontos e começar hoje'):
+    S.confirmNew?h('button',{class:'btn danger',type:'button',onclick:function(){write(Object.assign({},c,{start:today(),p1:'',p2:''}))}},'Confirmar: zerar pontos e começar hoje'):
     h('button',{class:'btn ghost',type:'button',onclick:function(){S.confirmNew=true;render(true)}},'Começar novo ciclo hoje')));
   var link=location.href.split('#')[0]+'#c='+encodeCfg(FBCFG)+(CH?'&d='+CH:'');
   var box=h('input',{type:'text',id:'share-link',readonly:true,value:link});
@@ -638,8 +666,14 @@ function legacy(){return {id:'',name:'Desafio Fit',type:'fit'}}
 function saveList(){lsSet('df_chs',JSON.stringify(LIST))}
 function entry(id){return LIST.filter(function(x){return x.id===id})[0]}
 function uidOf(id){return lsGet(id?'df_uid_'+id:'df_uid')}
-function prof(){try{return JSON.parse(lsGet('df_prof')||'{}')||{}}catch(e){return {}}}
-function setProf(o){lsSet('df_prof',JSON.stringify(Object.assign(prof(),o)))}
+function profKey(){return 'df_prof_'+(CH||'')}
+function jget(k){try{return JSON.parse(lsGet(k)||'{}')||{}}catch(e){return {}}}
+/* nome e cor servem de sugestao em qualquer desafio; a foto e so do desafio atual */
+function prof(){var g=jget('df_prof'),p=jget(profKey());return Object.assign({name:g.name,color:g.color},p)}
+function setProf(o){
+  lsSet(profKey(),JSON.stringify(Object.assign(jget(profKey()),o)));
+  if(o.name||o.color){var g=jget('df_prof');if(o.name)g.name=o.name;if(o.color)g.color=o.color;lsSet('df_prof',JSON.stringify(g))}
+}
 function rid(){var a=new Uint8Array(12),i;try{crypto.getRandomValues(a)}catch(e){for(i=0;i<12;i++)a[i]=Math.floor(Math.random()*256)}return 'c'+Array.prototype.map.call(a,function(x){return (x%36).toString(36)}).join('')}
 function initList(){
   var raw=lsGet('df_chs'),hm=location.hash.match(/[#&]d=([A-Za-z0-9]+)/),hasC=/[#&]c=/.test(location.hash),want=null,cur;
@@ -734,10 +768,7 @@ function setAvatar(file){
   squareAvatar(file).then(function(url){
     setProf({av:url});
     if(S.players[S.uid])S.players[S.uid].av=url;
-    return Promise.all(LIST.map(function(x){
-      var u=uidOf(x.id);if(!u)return null;
-      return S.db.doc((x.id?'desafios/'+x.id+'/':'')+'players/'+u).update({av:url}).catch(function(){});
-    }).filter(Boolean));
+    return S.uid?S.db.doc(P('players/'+S.uid)).update({av:url}):null;
   }).then(function(){toast('Foto de perfil atualizada')}).catch(function(){toast('Não consegui usar essa foto.')}).then(function(){S.busy.av=false;render(true)});
 }
 function chLabel(x){var T=x.type&&TYPEDEF[x.type];return T?T.label+(T.money?'':' · sem dinheiro'):''}
@@ -764,7 +795,7 @@ function sheetView(){
   }else{
     var me=S.players[S.uid]||{},pr=prof(),who={name:me.name||pr.name,av:me.av||pr.av,color:me.color||pr.color};
     sh.appendChild(h('div',{class:'row'},avatar(who,64),
-      h('div',{class:'grow'},h('div',{class:'name'},me.name||pr.name||'Seu perfil'),h('span',{class:'muted small'},'A foto vale em todos os seus desafios')),
+      h('div',{class:'grow'},h('div',{class:'name'},me.name||pr.name||'Seu perfil'),h('span',{class:'muted small'},'A foto vale só neste desafio')),
       h('label',{class:'btn ghost',for:'av-file'},S.busy.av?'Enviando...':'Foto'),
       h('input',{type:'file',accept:'image/*',id:'av-file',class:'file',onchange:function(e){var f=e.target.files&&e.target.files[0];e.target.value='';if(f)setAvatar(f)}})));
     sh.appendChild(h('div',{class:'eyebrow'},'Seus desafios'));
@@ -819,7 +850,7 @@ function viewGraficos(){
   var rows=ids.map(function(id){
     var p=S.players[id],from=p.joined&&p.joined>c.start?p.joined:c.start,pts=[c.startPoints],cur=c.startPoints,ok=0,part=0,miss=0,photos=0,types={};
     days.forEach(function(day){
-      if(day>=from){var pn=dayPenalty(eff(id,day),c);cur-=pn;if(pn===0)ok++;else if(pn<c.penalty)part++;else miss++}
+      if(day>=from){var pn=dayPenalty(eff(id,day),c,day);cur-=pn;if(pn===0)ok++;else if(pn<c.penalty)part++;else miss++}
       pts.push(Math.max(0,cur));
     });
     var mm=S.metas[id]||{};
