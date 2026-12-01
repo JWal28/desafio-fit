@@ -420,15 +420,44 @@ function photoVote(owner,d,kind,label){
   }
   return h('div',{class:'slot'},box,h('div',{class:'votes'},parts));
 }
-function uploadPhoto(kind,file){
-  var uid=S.uid,d=today();
+function uploadPhoto(kind,url){
+  var uid=S.uid,d=today(),ts=Date.now();
   S.busy[kind]=true;render(true);
-  compress(file).then(function(url){
-    return S.db.doc(P('checkins/'+uid+'/photos/'+d+'_'+kind)).set({d:url,ts:Date.now()}).then(function(){
-      photoCache.set(uid+'/'+d+'/'+kind,{d:url,ts:Date.now()});
-      resetVotes(uid,d,kind);var pt={};pt[kind]=true;return saveMeta(pt);
-    });
+  S.db.doc(P('checkins/'+uid+'/photos/'+d+'_'+kind)).set({d:url,ts:ts}).then(function(){
+    photoCache.set(uid+'/'+d+'/'+kind,{d:url,ts:ts});
+    resetVotes(uid,d,kind);var pt={};pt[kind]=true;return saveMeta(pt);
   }).then(function(){toast('Foto salva')}).catch(function(){toast('Não consegui enviar a foto. Tente outra.')}).then(function(){S.busy[kind]=false;render(true)});
+}
+/* remove a foto de hoje (regras do banco nao deixam apagar: esvazia a foto e desmarca o dia) */
+function removePhoto(kind){
+  var uid=S.uid,d=today();
+  S.busy[kind]=true;S.confirmDel=null;render(true);
+  S.db.doc(P('checkins/'+uid+'/photos/'+d+'_'+kind)).set({d:'',ts:Date.now()}).then(function(){
+    photoCache.delete(uid+'/'+d+'/'+kind);
+    resetVotes(uid,d,kind);var pt={};pt[kind]=false;return saveMeta(pt);
+  }).then(function(){toast('Foto removida')}).catch(function(){toast('Não consegui remover. Tente de novo.')}).then(function(){S.busy[kind]=false;render(true)});
+}
+/* confere a foto antes de postar: previa, aviso se for igual a outra de hoje */
+function confirmPhoto(kind,file,label){
+  S.busy[kind]=true;render(true);
+  var T=TY(),other=T.k[0]===kind?T.k[1]:T.k[0],otherLabel=T.names[T.k[0]===kind?1:0];
+  compress(file).then(function(url){
+    S.busy[kind]=false;render(true);
+    var meta=(S.metas[S.uid]||{})[today()]||{};
+    var chk=meta[other]?loadPhoto(S.uid,today(),other):Promise.resolve(null);
+    return chk.then(function(op){
+      var dup=!!(op&&op.d&&op.d===url),host=document.getElementById('confirm-host');if(host)host.remove();
+      function close(){var x=document.getElementById('confirm-host');if(x)x.remove()}
+      host=h('div',{id:'confirm-host',class:'sheet-bg',onclick:function(e){if(e.target===host)close()}},
+        h('div',{class:'sheet',role:'dialog','aria-label':'Conferir foto'},
+          h('h2',null,'Conferir a foto de '+label.toLowerCase()),
+          h('img',{src:url,alt:'Prévia da foto',style:'width:100%;max-height:50vh;object-fit:contain;border-radius:12px;background:var(--surface2)'}),
+          dup?h('div',{class:'banner miss'},'Atenção: essa foto é igual à de '+otherLabel.toLowerCase()+' que você já enviou hoje.'):h('p',{class:'muted small'},'É essa mesma? Depois de enviar você ainda pode trocar ou remover até o fim do dia.'),
+          h('button',{class:'btn',type:'button',onclick:function(){close();uploadPhoto(kind,url)}},dup?'Enviar mesmo assim':'Enviar foto'),
+          h('button',{class:'btn ghost',type:'button',onclick:close},'Cancelar')));
+      document.body.appendChild(host);
+    });
+  }).catch(function(){S.busy[kind]=false;render(true);toast('Não consegui abrir essa foto. Tente outra.')});
 }
 
 /* views */
@@ -586,12 +615,16 @@ function viewPlacar(){
 function slot(kind,label,hint,meta,enabled){
   var has=meta&&meta[kind],busy=S.busy[kind];
   var input=h('input',{type:'file',accept:'image/*',id:'file-'+kind,class:'file',disabled:!enabled||busy,onchange:function(e){
-    var f=e.target.files&&e.target.files[0];e.target.value='';if(f)uploadPhoto(kind,f);
+    var f=e.target.files&&e.target.files[0];e.target.value='';if(f)confirmPhoto(kind,f,label);
   }});
   return h('div',{class:'slot'},
     h('div',{class:'slot-h'},h('b',null,label),h('span',{class:'hint'},hint)),
     has?photoImg(S.uid,today(),kind,label):h('div',{class:'ph empty'},icon('camera'),h('span',null,'Nenhuma foto ainda')),
     h('label',{class:'btn'+(has?' ghost':''),for:'file-'+kind,style:enabled?'':'opacity:.5'},busy?'Enviando...':(has?'Trocar foto':'Enviar foto')),
+    has&&enabled?(S.confirmDel===kind?h('div',{class:'grid2'},
+      h('button',{class:'btn danger',type:'button',disabled:!!busy,onclick:function(){removePhoto(kind)}},'Confirmar remover'),
+      h('button',{class:'btn ghost',type:'button',onclick:function(){S.confirmDel=null;render(true)}},'Cancelar')):
+      h('button',{class:'btn ghost',type:'button',disabled:!!busy,onclick:function(){S.confirmDel=kind;render(true)}},'Remover foto')):null,
     input);
 }
 function viewHoje(){
