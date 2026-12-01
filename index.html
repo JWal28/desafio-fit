@@ -171,23 +171,28 @@ details summary{cursor:pointer;font-size:13px;color:var(--ink2);font-weight:600}
 .cmi .bub{flex:1;border-radius:12px;padding:6px 10px}
 .cmrow{display:flex;gap:8px}
 .cmrow input{flex:1;min-width:0}
-.pole{background:linear-gradient(180deg,#26262e,#1b1b21);color:#fff;border:0;padding:14px 22px 18px;position:relative;overflow:hidden}
-.pole::before,.pole::after{content:"";position:absolute;top:0;bottom:0;width:8px;background:repeating-linear-gradient(180deg,#e10600 0 14px,#fff 14px 28px)}
-.pole::before{left:0}.pole::after{right:0}
-.pole h3{color:#fff;margin:0}
-.pole .sub2{color:#b9b9c6;font-size:13px;margin:2px 0 10px}
-.flag{height:14px;border-radius:3px;margin:8px 0 14px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/14px 14px}
-.gp{width:64%;border-top:3px solid #fff;border-left:3px solid #fff;border-radius:6px 0 0 0;padding:8px 10px 6px;display:flex;flex-direction:column;gap:4px;position:relative}
-.gp.r{margin-left:auto;margin-top:-18px}
-.gp+.gp{margin-top:10px}.gp.r+.gp{margin-top:10px}
-.gp.l+.gp.r{margin-top:-18px}
-.gp .pn{font-weight:800;font-size:22px;line-height:1;color:#fff}
-.gp .pn small{font-size:11px;letter-spacing:.08em;color:#e10600;margin-left:6px;font-weight:800}
-.gp .who2{display:flex;gap:8px;align-items:center;min-width:0}
-.gp .who2 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gp .gap{font-size:12px;color:#b9b9c6}
-.gp.pole1{border-color:#ffd400}.gp.pole1 .pn small{color:#ffd400}
-.pole .asf{height:6px}
+.podium{border:0;padding:14px 12px 0;color:#fff;overflow:hidden;position:relative;background:
+  radial-gradient(ellipse 70px 170px at 17% -10px,rgba(150,215,255,.75),transparent 70%),
+  radial-gradient(ellipse 70px 170px at 50% -10px,rgba(150,215,255,.75),transparent 70%),
+  radial-gradient(ellipse 70px 170px at 83% -10px,rgba(150,215,255,.75),transparent 70%),
+  linear-gradient(180deg,#0a2a74,#1553c0 55%,#0b2c78)}
+.podium h3{color:#fff;margin:0;text-align:center}
+.podium .sub2{color:#cfe2ff;font-size:13px;margin:2px 0 12px;text-align:center}
+.pods{display:flex;align-items:flex-end;justify-content:center;gap:6px;padding-top:6px}
+.pcol{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;min-width:0}
+.pwho{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;width:100%;margin-bottom:12px;position:relative}
+.pwho b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.pwho .pp{font-size:12px;color:#cfe2ff}
+.avw{position:relative;display:flex;align-items:center;justify-content:center;width:96px;height:84px}
+.avw .wreath{position:absolute;inset:0;width:100%;height:100%}
+.pcol .avw .av,.pcol .avw img.av{width:46px!important;height:46px!important;font-size:20px!important;border:2px solid #fff}
+.pcol.p2 .avw,.pcol.p3 .avw{width:80px;height:70px}
+.pcol.p2 .avw .av,.pcol.p3 .avw .av,.pcol.p2 .avw img.av,.pcol.p3 .avw img.av{width:38px!important;height:38px!important;font-size:16px!important}
+.ped{position:relative;width:100%;border-radius:0 0 14px 14px/0 0 10px 10px;background:linear-gradient(90deg,#b9c3d6,#fff 38%,#eef2f8 66%,#aab6cc);box-shadow:0 8px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#a9b3c8;font-weight:800;font-size:34px}
+.ped::before{content:"";position:absolute;left:0;right:0;top:-10px;height:20px;border-radius:50%;background:radial-gradient(ellipse at 50% 60%,#ff3b30,#a30f0a 75%);box-shadow:inset 0 2px 3px rgba(0,0,0,.35)}
+.pcol.p1 .ped{height:118px;font-size:50px}.pcol.p2 .ped{height:82px}.pcol.p3 .ped{height:60px}
+.pfloor{height:16px;margin:0 -12px;background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.55))}
+.prest{margin:10px 0 0;padding:0 0 10px;color:#cfe2ff;font-size:13px;text-align:center}
 </style>
 </head>
 <body>
@@ -499,16 +504,29 @@ function identity(){
   out.push(joinCard());
   return out;
 }
-function poleGrid(rows,c,ph){
-  var top=rows[0].s.points,box=h('section',{class:'card pole'},h('h3',null,'🏁 Grid de largada'),
-    h('p',{class:'sub2'},ph==='after'?'Resultado final da corrida':'Quem tem mais pontos larga na pole position'),h('div',{class:'flag','aria-hidden':'true'}));
-  rows.forEach(function(r,i){
-    var gap=top-r.s.points;
-    box.appendChild(h('div',{class:'gp '+(i%2?'r':'l')+(r.rank===1?' pole1':'')},
-      h('div',{class:'pn'},'P'+r.rank,r.rank===1?h('small',null,'POLE'):null),
-      h('div',{class:'who2'},avatar(r.p,28),h('b',null,r.p.name||'Sem nome')),
-      h('div',{class:'gap'},r.s.points+' pontos'+(gap>0?' · '+gap+' atrás da pole':' · na frente'))));
+function wreathSvg(col){
+  var L=[],i,n=9,a,x,y,R=34;
+  for(i=0;i<n;i++){
+    a=(105+i*(120/(n-1)))*Math.PI/180;
+    x=50+R*Math.cos(a)+(i%2?-2:2)*Math.cos(a);y=44+R*Math.sin(a)+(i%2?-2:2)*Math.sin(a);
+    L.push('<ellipse cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" rx="4.4" ry="9" transform="rotate('+(a*180/Math.PI+8).toFixed(0)+' '+x.toFixed(1)+' '+y.toFixed(1)+')" fill="'+col+'"/>');
+  }
+  var half='<path d="M44 78 Q16 64 14 30" fill="none" stroke="'+col+'" stroke-width="1.6" opacity=".8"/>'+L.join('');
+  return '<svg class="wreath" viewBox="0 0 100 88" aria-hidden="true"><g>'+half+'</g><g transform="translate(100 0) scale(-1 1)">'+half+'</g></svg>';
+}
+function podiumCard(rows,c,ph){
+  var box=h('section',{class:'card podium'},h('h3',null,'🏆 Pódio da Copa Pistão'),
+    h('p',{class:'sub2'},ph==='after'?'Resultado final da corrida':'Quem está no topo se a corrida acabasse hoje'));
+  var top=rows.slice(0,3),order=top.length===1?[0]:(top.length===2?[1,0]:[1,0,2]),pods=h('div',{class:'pods'});
+  order.forEach(function(i){
+    var r=top[i],col=i===0?'#e0a93b':'#cfd6e3',holder=h('span',{class:'avw'}),svg=document.createElement('span');
+    svg.innerHTML=wreathSvg(col);holder.appendChild(svg.firstChild);holder.appendChild(avatar(r.p,46));
+    pods.appendChild(h('div',{class:'pcol p'+(i+1)},
+      h('div',{class:'pwho'},holder,h('b',null,r.p.name||'Sem nome'),h('span',{class:'pp'},r.s.points+' pontos')),
+      h('div',{class:'ped'},String(r.rank))));
   });
+  box.appendChild(pods);box.appendChild(h('div',{class:'pfloor'}));
+  if(rows.length>3)box.appendChild(h('p',{class:'prest'},rows.slice(3).map(function(r){return r.rank+'º '+(r.p.name||'')+' ('+r.s.points+')'}).join(' · ')));
   return box;
 }
 function prizeCard(rows,c,ph){
@@ -550,7 +568,7 @@ function viewPlacar(){
       h('div',{class:'row between small muted'},h('span',null,missTxt),h('span',null,s.done+' dias ok'))));
   });
   out.push(prizeCard(rows,c,ph));
-  if(TY().f1)out.push(poleGrid(rows,c,ph));
+  if(TY().f1)out.push(podiumCard(rows,c,ph));
   var total=diff(c.start,end)+1,days=[],i;
   for(i=0;i<total;i++)days.push(addDays(c.start,i));
   var grid=h('section',{class:'card'},h('h3',null,'Contabilizador dia a dia'));
