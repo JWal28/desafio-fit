@@ -233,7 +233,17 @@ function addDays(k,n){var d=toD(k);d.setUTCDate(d.getUTCDate()+n);return fromD(d
 function diff(a,b){return Math.round((toD(b)-toD(a))/864e5)}
 function fmt(k){var p=k.split('-');return p[2]+'/'+p[1]}
 function wd(k){return WD[toD(k).getUTCDay()]}
-function TY(){return TYPEDEF[(S.cfg&&S.cfg.type)||(entry(CH)||{}).type]||TYPEDEF.fit}
+function TY(){
+  var b=TYPEDEF[(S.cfg&&S.cfg.type)||(entry(CH)||{}).type]||TYPEDEF.fit,c=S.cfg||{};
+  if(b.money)return b;
+  var d=[String(c.n1||'').trim(),String(c.n2||'').trim()];
+  if(!d[0]&&!d[1])return b;
+  var nm=[d[0]||b.names[0],d[1]||b.names[1]];
+  return Object.assign({},b,{names:nm,
+    miss:[d[0]?'foto de '+nm[0].toLowerCase():b.miss[0],d[1]?'foto de '+nm[1].toLowerCase():b.miss[1]],
+    hints:[d[0]?'':b.hints[0],d[1]?'':b.hints[1]],
+    legendOk:nm[0]+' e '+nm[1]+' enviados',partTxt:'Só uma foto',notePh:'Alguma observação'});
+}
 function P(p){return CH?'desafios/'+CH+'/'+p:p}
 function cfg(){var c=Object.assign({},TY().def,S.cfg||{});['months','stake','penalty','startPoints'].forEach(function(f){c[f]=Number(c[f])});return c}
 function cycleEnd(c){var d=toD(c.start);d.setUTCMonth(d.getUTCMonth()+c.months);d.setUTCDate(d.getUTCDate()-1);return fromD(d)}
@@ -683,7 +693,7 @@ function viewRegras(){
     rules.push(h('li',null,'Todo dia vale enviar a foto do treino'+(c.requireMeal?' e a foto de uma refeição saudável.':'. A foto da refeição é opcional.')));
     rules.push(c.requireMeal?h('li',null,'Dia sem nenhuma foto custa '+num(c.penalty)+' pontos. Se enviar só uma das duas (treino ou refeição), custa a metade: '+num(c.penalty/2)+' pontos. Descontado quando o dia termina.'):h('li',null,'Dia sem foto do treino custa '+num(c.penalty)+' pontos, descontados quando o dia termina.'));
   }else{
-    rules.push(h('li',null,'Todo dia vale enviar a foto do almoço e a do jantar.'));
+    rules.push(h('li',null,'Todo dia vale enviar a foto de '+T.names[0].toLowerCase()+' e a de '+T.names[1].toLowerCase()+'.'));
     rules.push(h('li',null,'Dia sem nenhuma foto custa '+num(c.penalty)+' pontos. Se enviar só uma das duas, custa a metade: '+num(c.penalty/2)+' pontos. Descontado quando o dia termina.'));
   }
   rules.push(h('li',null,'O registro só pode ser feito no próprio dia.'),
@@ -723,6 +733,18 @@ function viewRegras(){
     out.push(h('section',{class:'card'},h('h3',null,'Contagem de pontos'),
       h('p',{class:'muted small'},'Pause a contagem de uma das fotos (ou das duas). Enquanto estiver pausada, ela não dá falta nem tira pontos. Dá para escolher uma data que já passou: os dias desde lá são recalculados e os pontos perdidos voltam. Vale para todo mundo deste desafio.'),rows));
   })();
+  if(!T.money){
+    var b0=TYPEDEF[(S.cfg&&S.cfg.type)||(entry(CH)||{}).type]||TYPEDEF.refeicoes;
+    var n1=h('input',{type:'text',id:'nm-1',maxlength:'20',placeholder:b0.names[0],value:String(c.n1||'')}),
+        n2=h('input',{type:'text',id:'nm-2',maxlength:'20',placeholder:b0.names[1],value:String(c.n2||'')});
+    out.push(h('section',{class:'card'},h('h3',null,'Nome das fotos'),
+      h('p',{class:'muted small'},'Troque o nome de cada foto, por exemplo "Banho" no lugar de "'+b0.names[1]+'". Deixe vazio para voltar ao nome original. Vale para todo mundo deste desafio e não muda os dias já registrados.'),
+      h('div',{class:'grid2'},h('label',{class:'fld',for:'nm-1'},'Foto 1',n1),h('label',{class:'fld',for:'nm-2'},'Foto 2',n2)),
+      h('button',{class:'btn',type:'button',onclick:function(){
+        var a=n1.value.trim().slice(0,20),b=n2.value.trim().slice(0,20);
+        S.db.doc(P('config/main')).set(Object.assign({},S.cfg||{},{n1:a===b0.names[0]?'':a,n2:b===b0.names[1]?'':b})).then(function(){toast('Nomes salvos')}).catch(function(){toast('Não foi possível salvar.')});
+      }},'Salvar nomes')));
+  }
   var f={start:h('input',{type:'date',id:'cf-start',value:c.start}),months:h('input',{type:'number',id:'cf-months',min:'1',max:'12',value:String(c.months)}),
     points:h('input',{type:'number',id:'cf-points',min:'10',max:'1000',value:String(c.startPoints)}),
     pen:h('input',{type:'number',id:'cf-pen',min:'1',max:'100',value:String(c.penalty)}),
