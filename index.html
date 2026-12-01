@@ -576,14 +576,29 @@ function viewGaleria(){
   });
   return out;
 }
-function togglePause(i,isOff){
-  var c=cfg(),td=today(),key='p'+i,list=String(c[key]||'').split(';').filter(Boolean),yest=addDays(td,-1);
-  if(isOff){
-    list=list.map(function(x){var q=x.split('~');if(q[0]&&td>=q[0]&&(!q[1]||td<=q[1]))return q[0]>td||q[0]===td?null:q[0]+'~'+yest;return x}).filter(Boolean);
-  }else list.push(td+'~');
+function savePause(key,list,msg){
   var o={};o[key]=list.slice(-8).join(';');
-  S.db.doc(P('config/main')).set(Object.assign({},S.cfg||{},o)).then(function(){toast(isOff?'Contagem retomada':'Contagem pausada')}).catch(function(){toast('Não foi possível salvar.')});
+  S.db.doc(P('config/main')).set(Object.assign({},S.cfg||{},o)).then(function(){toast(msg)}).catch(function(){toast('Não foi possível salvar.')});
 }
+/* i: foto 1 ou 2; isOff: ja esta pausada; from: data de inicio da pausa (pode ser no passado) */
+function togglePause(i,isOff,from){
+  var c=cfg(),td=today(),key='p'+i,list=String(c[key]||'').split(';').filter(Boolean),yest=addDays(td,-1);
+  if(!from||from>td)from=td;if(from<c.start)from=c.start;
+  if(isOff){
+    list=list.map(function(x){var q=x.split('~');if(q[0]&&td>=q[0]&&(!q[1]||td<=q[1]))return q[0]>=td?null:q[0]+'~'+yest;return x}).filter(Boolean);
+    return savePause(key,list,'Contagem retomada');
+  }
+  list.push(from+'~');
+  savePause(key,list,from<td?'Contagem pausada desde '+fmt(from):'Contagem pausada');
+}
+/* muda o dia em que a pausa em aberto comecou */
+function movePause(i,from){
+  var c=cfg(),td=today(),key='p'+i,list=String(c[key]||'').split(';').filter(Boolean);
+  if(!from||from>td)from=td;if(from<c.start)from=c.start;
+  var done=false;list=list.map(function(x){var q=x.split('~');if(!done&&q[0]&&!q[1]){done=true;return from+'~'}return x});
+  savePause(key,list,'Pausa desde '+fmt(from));
+}
+function openPauseStart(c,i){var r=String(c['p'+i]||'').split(';').filter(Boolean),o=null;r.forEach(function(x){var q=x.split('~');if(q[0]&&!q[1])o=q[0]});return o}
 function viewRegras(){
   var c=cfg(),T=TY(),end=cycleEnd(c),out=[],mt=c.months+(c.months===1?' mês':' meses');
   var rules=[h('li',null,'Cada participante começa com '+c.startPoints+' pontos.')];
@@ -619,13 +634,17 @@ function viewRegras(){
   }
   (function(){
     var td=today(),rows=[1,2].map(function(i){
-      var off=paused(c,i,td),nm=T.names[i-1];
-      return h('div',{class:'row between',style:'margin-top:8px'},
-        h('div',null,h('b',null,nm),h('span',{class:'muted small',style:'display:block'},off?'Pausada: não conta pontos':'Contando pontos')),
-        h('button',{class:'btn '+(off?'':'ghost'),type:'button',onclick:function(){togglePause(i,off)}},off?'Retomar':'Pausar'));
+      var off=paused(c,i,td),nm=T.names[i-1],os=openPauseStart(c,i);
+      var di=h('input',{type:'date',id:'ps-'+i,min:c.start,max:td,value:os||td,'aria-label':'Pausar a partir de'});
+      return h('div',{style:'margin-top:12px;padding-top:12px;border-top:1px solid var(--line)'},
+        h('div',{class:'row between'},
+          h('div',null,h('b',null,nm),h('span',{class:'muted small',style:'display:block'},off?(os?'Pausada desde '+fmt(os):'Pausada hoje'):'Contando pontos')),
+          h('button',{class:'btn '+(off?'':'ghost'),type:'button',onclick:function(){togglePause(i,off,off?null:di.value)}},off?'Retomar':'Pausar')),
+        h('label',{class:'fld',for:'ps-'+i},os&&off?'Mudar o início da pausa':'Pausar a partir de',di),
+        off&&os?h('button',{class:'btn ghost',type:'button',onclick:function(){movePause(i,di.value)}},'Salvar nova data'):null);
     });
     out.push(h('section',{class:'card'},h('h3',null,'Contagem de pontos'),
-      h('p',{class:'muted small'},'Pause a contagem de uma das fotos (ou das duas). Enquanto estiver pausada, ela não dá falta nem tira pontos, e só vale daqui para a frente. Os dias que já passaram não mudam. Vale para todo mundo deste desafio.'),rows));
+      h('p',{class:'muted small'},'Pause a contagem de uma das fotos (ou das duas). Enquanto estiver pausada, ela não dá falta nem tira pontos. Dá para escolher uma data que já passou: os dias desde lá são recalculados e os pontos perdidos voltam. Vale para todo mundo deste desafio.'),rows));
   })();
   var f={start:h('input',{type:'date',id:'cf-start',value:c.start}),months:h('input',{type:'number',id:'cf-months',min:'1',max:'12',value:String(c.months)}),
     points:h('input',{type:'number',id:'cf-points',min:'10',max:'1000',value:String(c.startPoints)}),
