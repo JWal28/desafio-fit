@@ -171,6 +171,23 @@ details summary{cursor:pointer;font-size:13px;color:var(--ink2);font-weight:600}
 .cmi .bub{flex:1;border-radius:12px;padding:6px 10px}
 .cmrow{display:flex;gap:8px}
 .cmrow input{flex:1;min-width:0}
+.pole{background:linear-gradient(180deg,#26262e,#1b1b21);color:#fff;border:0;padding:14px 22px 18px;position:relative;overflow:hidden}
+.pole::before,.pole::after{content:"";position:absolute;top:0;bottom:0;width:8px;background:repeating-linear-gradient(180deg,#e10600 0 14px,#fff 14px 28px)}
+.pole::before{left:0}.pole::after{right:0}
+.pole h3{color:#fff;margin:0}
+.pole .sub2{color:#b9b9c6;font-size:13px;margin:2px 0 10px}
+.flag{height:14px;border-radius:3px;margin:8px 0 14px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/14px 14px}
+.gp{width:64%;border-top:3px solid #fff;border-left:3px solid #fff;border-radius:6px 0 0 0;padding:8px 10px 6px;display:flex;flex-direction:column;gap:4px;position:relative}
+.gp.r{margin-left:auto;margin-top:-18px}
+.gp+.gp{margin-top:10px}.gp.r+.gp{margin-top:10px}
+.gp.l+.gp.r{margin-top:-18px}
+.gp .pn{font-weight:800;font-size:22px;line-height:1;color:#fff}
+.gp .pn small{font-size:11px;letter-spacing:.08em;color:#e10600;margin-left:6px;font-weight:800}
+.gp .who2{display:flex;gap:8px;align-items:center;min-width:0}
+.gp .who2 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp .gap{font-size:12px;color:#b9b9c6}
+.gp.pole1{border-color:#ffd400}.gp.pole1 .pn small{color:#ffd400}
+.pole .asf{height:6px}
 </style>
 </head>
 <body>
@@ -186,7 +203,7 @@ var TYPEDEF={
   fit:{label:'Academia e alimentação',emo:'🏋️',money:true,k:['w','m'],names:['Treino','Refeição saudável'],miss:['foto do treino','foto da refeição'],hints:['Academia, casa ou onde for',''],
     hello:'Vamos treinar?',legendOk:'Treino registrado',partTxt:'Só uma foto',notePh:'Ex.: treino de perna, 45 min',def:DEF,
     about:'Foto do treino e de uma refeição saudável por dia. Quem perder paga a aposta.'},
-  refeicoes:{label:'Almoço e jantar',emo:'🍽️',money:false,k:['a','j'],names:['Almoço','Jantar'],miss:['foto do almoço','foto do jantar'],hints:['Foto do prato','Foto do prato'],
+  refeicoes:{f1:true,label:'Almoço e jantar',emo:'🍽️',money:false,k:['a','j'],names:['Almoço','Jantar'],miss:['foto do almoço','foto do jantar'],hints:['Foto do prato','Foto do prato'],
     hello:'Bora comer bem?',legendOk:'Almoço e jantar enviados',partTxt:'Só uma refeição',notePh:'Ex.: salada com frango grelhado',
     def:{start:'',months:1,stake:0,penalty:10,startPoints:100,requireMeal:true},
     about:'Foto do almoço e do jantar todo dia. É só por diversão, sem dinheiro.'}
@@ -482,12 +499,26 @@ function identity(){
   out.push(joinCard());
   return out;
 }
+function poleGrid(rows,c,ph){
+  var top=rows[0].s.points,box=h('section',{class:'card pole'},h('h3',null,'🏁 Grid de largada'),
+    h('p',{class:'sub2'},ph==='after'?'Resultado final da corrida':'Quem tem mais pontos larga na pole position'),h('div',{class:'flag','aria-hidden':'true'}));
+  rows.forEach(function(r,i){
+    var gap=top-r.s.points;
+    box.appendChild(h('div',{class:'gp '+(i%2?'r':'l')+(r.rank===1?' pole1':'')},
+      h('div',{class:'pn'},'P'+r.rank,r.rank===1?h('small',null,'POLE'):null),
+      h('div',{class:'who2'},avatar(r.p,28),h('b',null,r.p.name||'Sem nome')),
+      h('div',{class:'gap'},r.s.points+' pontos'+(gap>0?' · '+gap+' atrás da pole':' · na frente'))));
+  });
+  return box;
+}
 function prizeCard(rows,c,ph){
   var n=rows.length,top=rows[0].s.points,leaders=rows.filter(function(r){return r.s.points===top});
   var names=leaders.map(function(r){return r.p.name}).join(' e '),isMoney=TY().money;
-  var msg,lead=ph==='after'?'Resultado final':'Se acabasse hoje';
-  if(n<2)msg='Chame o pessoal para entrar. A disputa começa quando houver pelo menos duas pessoas.';
-  else if(leaders.length===n)msg='Empate geral com '+top+' pontos.'+(isMoney?' Ninguém paga nada se terminar assim.':'');
+  var msg,lead=ph==='after'?'Resultado final':'Se acabasse hoje',f1=TY().f1;
+  if(f1)lead=ph==='after'?'🏁 Bandeira quadriculada':'🏁 Se a corrida acabasse hoje';
+  if(n<2)msg=f1?'Os pilotos ainda estão chegando ao grid de largada. Chame o pessoal!':'Chame o pessoal para entrar. A disputa começa quando houver pelo menos duas pessoas.';
+  else if(leaders.length===n)msg=(f1?'Todo mundo cruzou a linha junto: foto-finish! Empate geral com ':'Empate geral com ')+top+' pontos.'+(isMoney?' Ninguém paga nada se terminar assim.':'');
+  else if(f1)msg=leaders.length===1?(ph==='after'?names+' cruzou a linha de chegada e leva a Copa Pistão! 🏆 Só a fama, sem dinheiro.':names+' está na pole position! Ka-chow! ⚡ Vale só a Copa Pistão da fama, sem dinheiro.'):'Pole position dividida entre '+names+'. Segura o pé que vai ter ultrapassagem!';
   else if(!isMoney)msg=leaders.length===1?names+(ph==='after'?' venceu e leva a fama.':' está na frente. Vale só a fama, sem dinheiro.'):'Empate na frente entre '+names+'.';
   else if(leaders.length===1)msg=names+' ficaria com o prêmio. Cada perdedora paga '+money(c.stake)+', então '+names+' recebe '+money(c.stake*(n-1))+'.';
   else msg='Empate na frente entre '+names+'. Quem ficar atrás paga '+money(c.stake)+' a cada líder.';
@@ -519,6 +550,7 @@ function viewPlacar(){
       h('div',{class:'row between small muted'},h('span',null,missTxt),h('span',null,s.done+' dias ok'))));
   });
   out.push(prizeCard(rows,c,ph));
+  if(TY().f1)out.push(poleGrid(rows,c,ph));
   var total=diff(c.start,end)+1,days=[],i;
   for(i=0;i<total;i++)days.push(addDays(c.start,i));
   var grid=h('section',{class:'card'},h('h3',null,'Contabilizador dia a dia'));
